@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}数据看板{% endblock %}
+{% block page_title %}数据看板{% endblock %}
+{% block page_sub %}MovieLens 数据集概览、评分行为洞察与各推荐模型效果总览{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="hero-kicker">GRADUATION PROJECT · RECOMMENDER SYSTEM</div>
+    <h2>基于协同过滤的电影推荐系统</h2>
+    <p>从海量观影评分中理解用户口味：融合基于用户的协同过滤、基于物品的协同过滤与偏置矩阵分解三类算法，完成从数据清洗、模型训练、离线评估到在线推荐服务的完整闭环。</p>
+    <div class="hero-chips">
+      <span class="hero-chip">UserCF · ItemCF · BiasSVD</span>
+      <span class="hero-chip">RMSE / MAE / NDCG@10</span>
+      <span class="hero-chip">Python · Flask · ECharts</span>
+    </div>
+  </div>
+  <div class="hero-side">
+    <div class="hero-metric"><span class="k">最优 RMSE（BiasSVD）</span><span class="v">{{ '%.4f'|format(stats.models|selectattr('key','equalto','mf')|map(attribute='rmse')|first) }}</span></div>
+    <div class="hero-metric"><span class="k">最高 Precision@10（UserCF）</span><span class="v">{{ '%.1f'|format((stats.models|selectattr('key','equalto','usercf')|map(attribute='precision')|first) * 100) }}%</span></div>
+    <div class="hero-metric"><span class="k">累计用户评分</span><span class="v">{{ '{:,}'.format(stats.n_ratings) }} 条</span></div>
+  </div>
+</section>
+
+<section class="grid g4">
+  <div class="card stat">
+    <div class="stat-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9" r="2.4"/><path d="M16 14.2c2.9.3 5 2.6 5 5.3"/></svg></div>
+    <div class="stat-info"><div class="stat-value">{{ stats.n_users }}</div><div class="stat-label">注册用户数</div></div>
+  </div>
+  <div class="card stat">
+    <div class="stat-icon coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M3 9.5h5M3 14.5h5M16 9.5h5M16 14.5h5"/></svg></div>
+    <div class="stat-info"><div class="stat-value">{{ '{:,}'.format(stats.n_items) }}</div><div class="stat-label">电影数量（部）</div></div>
+  </div>
+  <div class="card stat">
+    <div class="stat-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.8L12 3.5z"/></svg></div>
+    <div class="stat-info"><div class="stat-value">{{ '{:,}'.format(stats.n_ratings) }}</div><div class="stat-label">评分总条数</div></div>
+  </div>
+  <div class="card stat">
+    <div class="stat-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-6M22 19H2"/><circle cx="19" cy="7" r="2.2"/></svg></div>
+    <div class="stat-info"><div class="stat-value">{{ '%.2f'|format(stats.sparsity * 100) }}%</div><div class="stat-label">评分矩阵稀疏度</div></div>
+  </div>
+</section>
+
+<section class="grid g2">
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">评分分值分布</div><div class="card-desc">全部 {{ '{:,}'.format(stats.n_ratings) }} 条评分的取值分布，均值为 {{ stats.avg_rating }}</div></div>
+    </div>
+    <div id="chartRating" class="chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">电影类型分布</div><div class="card-desc">评分电影覆盖的类型数量（前 10 类，一部电影可属多个类型）</div></div>
+    </div>
+    <div id="chartGenre" class="chart"></div>
+  </div>
+</section>
+
+<section class="grid g2">
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">用户活跃度分布</div><div class="card-desc">按单用户评分数区间统计的用户人数，人均 {{ stats.ratings_per_user_mean }} 条</div></div>
+    </div>
+    <div id="chartUser" class="chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">评分行为年度趋势</div><div class="card-desc">{{ stats.rating_year_min }}—{{ stats.rating_year_max }} 年评分条数与平均评分变化</div></div>
+    </div>
+    <div id="chartYear" class="chart"></div>
+  </div>
+</section>
+
+<section class="grid g2">
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">模型效果总览</div><div class="card-desc">测试集 8:2 划分，排名指标统计 Top-10 推荐列表</div></div>
+      <a class="btn ghost sm" href="/evaluation">查看完整评估</a>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>模型</th><th class="num">RMSE</th><th class="num">MAE</th><th class="num">Precision@10</th><th class="num">NDCG@10</th><th class="num">覆盖率</th></tr></thead>
+      <tbody>
+        {% for m in stats.models %}
+        <tr>
+          <td><strong>{{ m.name }}</strong><div class="card-desc" style="font-size:11px">{{ m.short }}</div></td>
+          <td class="num {{ 'best' if m.key == 'mf' }}">{{ '%.4f'|format(m.rmse) }}</td>
+          <td class="num {{ 'best' if m.key == 'mf' }}">{{ '%.4f'|format(m.mae) }}</td>
+          <td class="num">{{ '%.2f%%'|format(m.precision * 100) if m.precision is not none else '—' }}</td>
+          <td class="num">{{ '%.4f'|format(m.ndcg) if m.ndcg is not none else '—' }}</td>
+          <td class="num">{{ '%.2f%%'|format(m.coverage * 100) if m.coverage is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="card-desc" style="margin-top:10px;line-height:1.7">BiasSVD 的评分预测误差最低（RMSE {{ '%.4f'|format(stats.models|selectattr('key','equalto','mf')|map(attribute='rmse')|first) }}），UserCF 在抑制低支持度得分膨胀后 Top-10 命中率最高，ItemCF 的推荐覆盖率最广。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><div class="card-title">高分热门电影榜</div><div class="card-desc">按贝叶斯平均分排序，兼顾评分与评分人数</div></div>
+    </div>
+    <div class="rank-list">
+      {% for p in popular %}
+      <div class="rank-row">
+        <div class="rank-no {{ 'top' if loop.index <= 3 }}">{{ loop.index }}</div>
+        <div class="rank-main">
+          <div class="rank-name">{{ p.title }}</div>
+          <div class="rank-meta">{{ p.genres|join(' / ') }} · {{ p.year or '—' }} 年 · {{ p.count }} 人评分</div>
+        </div>
+        <div class="rank-val">{{ '%.2f'|format(p.mean) }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STATS = {{ stats|tojson }};
+const axisBase = axisStyle();
+const gridBase = { left: 46, right: 18, top: 24, bottom: 34, containLabel: true };
+
+// 1. 评分分布
+(function () {
+  const keys = Object.keys(STATS.rating_dist);
+  const vals = keys.map(k => STATS.rating_dist[k]);
+  const total = vals.reduce((a, b) => a + b, 0);
+  makeChart('chartRating', {
+    grid: gridBase,
+    tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: p => `评分 ${p[0].axisValue} 分<br>评分数：${p[0].value} 条（${(p[0].value / total * 100).toFixed(1)}%）` }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: keys }, axisBase, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: 'value' }, axisBase),
+    series: [{
+      type: 'bar', data: vals, barWidth: '54%', itemStyle: {
+        borderRadius: [6, 6, 0, 0],
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#4E6BE8' }, { offset: 1, color: '#B9C5FA' }])
+      },
+      label: { show: true, position: 'top', fontSize: 10, color: '#6B7890', formatter: p => (p.value / 1000).toFixed(1) + 'k' }
+    }]
+  });
+})();
+
+// 2. 类型分布（前10）
+(function () {
+  const entries = Object.entries(STATS.genre_movies).filter(([k]) => k !== '(no genres listed)').slice(0, 10).reverse();
+  const colors = ['#7C5CFC', '#5B72EE', '#3454D1', '#2BB3C0', '#1FA97A', '#5CC28F', '#F2A93B', '#F2745B', '#E85D9A', '#9B6BE8'];
+  makeChart('chartGenre', {
+    grid: { left: 10, right: 44, top: 10, bottom: 10, containLabel: true },
+    tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: p => `${p[0].name}：${p[0].value} 部` }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'value', splitLine: { lineStyle: { color: '#EDF0F6', type: 'dashed' } } }, axisBase),
+    yAxis: Object.assign({ type: 'category', data: entries.map(e => e[0].replace('-', ' ')) }, axisBase, { axisLabel: { color: '#33405A', fontSize: 11.5 }, splitLine: { show: false } }),
+    series: [{
+      type: 'bar', data: entries.map((e, i) => ({ value: e[1], itemStyle: { color: colors[i], borderRadius: [0, 6, 6, 0] } })),
+      barWidth: '58%', label: { show: true, position: 'right', fontSize: 10.5, color: '#6B7890' }
+    }]
+  });
+})();
+
+// 3. 用户活跃度
+(function () {
+  makeChart('chartUser', {
+    grid: gridBase,
+    tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: p => `${p[0].name} 条<br>用户数：${p[0].value} 人` }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: STATS.user_activity.labels }, axisBase, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: 'value' }, axisBase),
+    series: [{
+      type: 'bar', data: STATS.user_activity.counts, barWidth: '52%',
+      itemStyle: { borderRadius: [6, 6, 0, 0], color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#F5A524' }, { offset: 1, color: '#FBE0B0' }]) },
+      label: { show: true, position: 'top', fontSize: 10.5, color: '#6B7890' }
+    }]
+  });
+})();
+
+// 4. 年度趋势
+(function () {
+  const years = Object.keys(STATS.year_counts);
+  const counts = years.map(y => STATS.year_counts[y]);
+  const means = years.map(y => STATS.year_mean[y]);
+  makeChart('chartYear', {
+    grid: { left: 46, right: 40, top: 34, bottom: 34, containLabel: true },
+    legend: { top: 0, right: 30, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11, color: '#6B7890' } },
+    tooltip: Object.assign({ trigger: 'axis' }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: years }, axisBase, { splitLine: { show: false }, axisLabel: { color: '#6B7890', fontSize: 10, rotate: 45 } }),
+    yAxis: [
+      Object.assign({ type: 'value' }, axisBase),
+      Object.assign({ type: 'value', min: 3.2, max: 4.1, splitLine: { show: false } }, axisBase)
+    ],
+    series: [
+      { name: '评分数', type: 'bar', data: counts, barWidth: '52%', itemStyle: { color: '#AEBDF6', borderRadius: [4, 4, 0, 0] } },
+      { name: '平均评分', type: 'line', yAxisIndex: 1, data: means, smooth: true, symbolSize: 5, lineStyle: { width: 2.2, color: '#F2745B' }, itemStyle: { color: '#F2745B' } }
+    ]
+  });
+})();
+</script>
+{% endblock %}

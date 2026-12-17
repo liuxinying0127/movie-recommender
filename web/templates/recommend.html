@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}个性化推荐{% endblock %}
+{% block page_title %}个性化推荐{% endblock %}
+{% block page_sub %}为每位用户生成 Top-12 未观影推荐列表，并给出预测评分与推荐理由{% endblock %}
+
+{% block content %}
+<section class="card" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+  <div class="rec-toolbar">
+    <span class="field-label" style="margin:0">选择用户</span>
+    <select id="userSelect" class="select"></select>
+    <button class="btn sm ghost" id="randomBtn">换一位用户</button>
+  </div>
+  <div class="card-tools">
+    <span class="chip blue">召回与排序：BiasSVD + ItemCF 交叉验证</span>
+    <span class="tag-inline"><span class="dot"></span>已过滤用户历史评分电影</span>
+  </div>
+</section>
+
+<div class="rec-layout">
+  <aside class="card" id="profileCard">
+    <div id="profileBody">{{ '' }}</div>
+  </aside>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <div class="card-title">为你推荐的电影</div>
+        <div class="card-desc" id="recDesc">正在生成推荐……</div>
+      </div>
+      <span class="chip violet" id="recUserChip">用户 —</span>
+    </div>
+    <div id="recGrid" class="rec-grid"></div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <div class="card-title">冷启动体验：没有历史记录也能推荐</div>
+      <div class="card-desc">选择最多 3 部你喜欢的电影，系统基于 ItemCF 物品相似度聚合口味，为新用户生成推荐</div>
+    </div>
+    <span class="chip teal">物品相似度 · 内容冷启动</span>
+  </div>
+  <div class="cold-picks">
+    <div class="field"><label class="field-label">喜欢的电影 1</label><select id="cold1" class="select"></select></div>
+    <div class="field"><label class="field-label">喜欢的电影 2</label><select id="cold2" class="select"></select></div>
+    <div class="field"><label class="field-label">喜欢的电影 3</label><select id="cold3" class="select"></select></div>
+    <button class="btn" id="coldBtn" style="height:41px">生成冷启动推荐</button>
+  </div>
+  <div id="coldResults"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let USERS = [];
+let hotMovies = [];
+let radarChart = null;
+
+function userLabel(u) { return `用户 #${u.idx + 1} · 评分 ${u.count} 条 · 均分 ${u.mean.toFixed(2)}`; }
+
+function fillUserSelect() {
+  const sel = $('#userSelect');
+  sel.innerHTML = USERS.map(u => `<option value="${u.idx}">${userLabel(u)}</option>`).join('');
+  const fromUrl = new URLSearchParams(location.search).get('uid');
+  sel.value = fromUrl != null && USERS.some(u => String(u.idx) === fromUrl) ? fromUrl : '1';
+}
+
+async function loadUser(uid) {
+  $('#profileBody').innerHTML = loadingHTML('正在读取用户画像……');
+  $('#recGrid').innerHTML = loadingHTML('正在生成推荐列表……');
+  try {
+    const [user, recs] = await Promise.all([api(`/api/user/${uid}`), api(`/api/recommend/${uid}`)]);
+    renderProfile(user);
+    renderRecs(user, recs);
+    $('#recUserChip').textContent = `用户 #${user.idx + 1}`;
+    $('#recDesc').textContent = `基于 BiasSVD 对全部未观影电影打分，取预测分最高的 12 部；预测分与 ItemCF 预测相互印证`;
+  } catch (e) {
+    $('#recGrid').innerHTML = `<div class="empty-tip">${esc(e.message)}</div>`;
+  }
+}
+
+function renderProfile(user) {
+  const topGenres = user.favorite_genres;
+  const html = `
+    <div class="profile-head">
+      <div class="avatar-lg">${user.idx + 1}</div>
+      <div><div class="profile-name">用户 #${user.idx + 1}</div><div class="profile-sub">MovieLens 观影用户 · 画像实时计算</div></div>
+    </div>
+    <div class="mini-stats">
+      <div class="mini-stat"><div class="v">${user.count}</div><div class="k">历史评分数</div></div>
+      <div class="mini-stat"><div class="v">${user.mean.toFixed(2)}</div><div class="k">平均评分</div></div>
+      <div class="mini-stat"><div class="v">${topGenres[0][1]}</div><div class="k">偏好${esc(topGenres[0][0])}次数</div></div>
+    </div>
+    <div class="card-desc" style="margin-top:14px;font-weight:600;color:#33405A">类型偏好分布</div>
+    <div id="chartRadar" style="height:218px;width:100%"></div>
+    <div class="fav-chips">${topGenres.map(g => `<span class="chip blue">${esc(g[0].replace('-', ' '))} · ${g[1]}</span>`).join('')}</div>
+    <div class="card-desc" style="margin-top:14px;font-weight:600;color:#33405A">高分观影记录</div>
+    <div style="margin-top:4px">${user.top_rated_meta.slice(0, 5).map(m => `
+      <div class="hist-item">
+        <div class="hist-main" style="flex:1;min-width:0">
+          <div class="hist-title">${esc(cleanTitle(m.title))}</div>
+          <div class="hist-meta">${esc(m.genres.slice(0, 3).join(' / '))}</div>
+        </div>
+        <div class="stars">${stars(m.rating)}</div><div class="hist-score">${m.rating.toFixed(1)}</div>
+      </div>`).join('')}</div>`;
+  $('#profileBody').innerHTML = html;
+
+  // 雷达图
+  const maxVal = Math.max(...topGenres.map(g => g[1]));
+  if (radarChart) radarChart.dispose();
+  radarChart = makeChart('chartRadar', {
+    tooltip: Object.assign({}, chartTheme().tooltip),
+    radar: {
+      radius: '62%', center: ['50%', '52%'],
+      indicator: topGenres.map(g => ({ name: g[0].replace('-', ' '), max: maxVal * 1.15 })),
+      axisName: { color: '#59667D', fontSize: 10.5, fontFamily: FONT },
+      splitArea: { areaStyle: { color: ['rgba(52,84,209,.02)', 'rgba(52,84,209,.05)'] } },
+      splitLine: { lineStyle: { color: '#E1E7F3' } }, axisLine: { lineStyle: { color: '#E1E7F3' } }
+    },
+    series: [{
+      type: 'radar', symbolSize: 4,
+      data: [{ value: topGenres.map(g => g[1]), name: '偏好次数',
+        lineStyle: { color: '#3454D1', width: 2 }, itemStyle: { color: '#3454D1' },
+        areaStyle: { color: 'rgba(52,84,209,.22)' } }]
+    }]
+  });
+}
+
+function renderRecs(user, recs) {
+  $('#recGrid').innerHTML = recs.map((r, i) => `
+    <article class="rec-card fade-in" style="animation-delay:${i * 25}ms">
+      <span class="rec-rank">No.${i + 1}</span>
+      ${posterHTML(r, 'md', 'tag')}
+      <div class="rec-body">
+        <div class="rec-title" title="${esc(r.title)}">${esc(cleanTitle(r.title))}</div>
+        <div class="rec-meta">${r.year || '—'} 年 · ${esc(r.genres_text)}</div>
+        <div class="rec-reason">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/></svg>
+          <span>${esc(r.reason)}</span>
+        </div>
+        <div class="rec-foot">
+          <div class="rec-score">${r.pred.toFixed(2)}<small>预测分</small></div>
+          <div class="match">
+            <div class="match-bar"><i style="width:${r.match}%"></i></div>
+            <div class="match-text"><span>匹配度</span><span>${r.match}%</span></div>
+          </div>
+          <span class="icf-tag">ItemCF ${r.item_pred.toFixed(2)}</span>
+        </div>
+      </div>
+    </article>`).join('');
+}
+
+async function runColdStart() {
+  const ids = ['#cold1', '#cold2', '#cold3'].map(s => Number($(s).value)).filter(Boolean);
+  const box = $('#coldResults');
+  box.innerHTML = loadingHTML('正在聚合相似度并生成推荐……');
+  try {
+    const data = await api('/api/coldstart', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ movie_ids: [...new Set(ids)] })
+    });
+    if (!data.items.length) { box.innerHTML = '<div class="empty-tip">暂未找到合适的相似电影，请更换选择。</div>'; return; }
+    box.innerHTML = `<div class="cold-results">${data.items.map(r => `
+      <article class="cold-card fade-in">
+        ${posterHTML(r, 'sm', '')}
+        <div class="rec-body">
+          <div class="rec-title" title="${esc(r.title)}">${esc(cleanTitle(r.title))}</div>
+          <div class="rec-meta">${r.year || '—'} · ${esc(r.genres.slice(0, 2).join(' / '))}</div>
+          <div class="cold-score">相似度 ${(r.score * 100).toFixed(0)}% · 匹配度 ${r.match}%</div>
+          <div class="rec-meta" style="margin:3px 0 0;line-height:1.45">${esc(r.reason)}</div>
+        </div>
+      </article>`).join('')}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="empty-tip">${esc(e.message)}</div>`;
+  }
+}
+
+(async function init() {
+  try {
+    USERS = await api('/api/users');
+    hotMovies = await api('/api/movies/hot');
+    fillUserSelect();
+    const coldOptions = hotMovies.slice(0, 120).map(m => `<option value="${m.id}">${esc(m.title)}</option>`).join('');
+    ['#cold1', '#cold2', '#cold3'].forEach(id => { $(id).innerHTML = `<option value="">— 不选择 —</option>` + coldOptions; });
+    const defaults = [2571, 1, 58559];
+    ['#cold1', '#cold2', '#cold3'].forEach((id, i) => { if (hotMovies.some(m => m.id === defaults[i])) $(id).value = defaults[i]; });
+    await loadUser(Number($('#userSelect').value));
+    $('#userSelect').addEventListener('change', e => loadUser(Number(e.target.value)));
+    $('#randomBtn').addEventListener('click', () => {
+      const cur = Number($('#userSelect').value);
+      const next = USERS[Math.floor(Math.random() * USERS.length)];
+      $('#userSelect').value = (next.idx === cur ? USERS[(USERS.indexOf(next) + 1) % USERS.length] : next).idx;
+      loadUser(Number($('#userSelect').value));
+    });
+    $('#coldBtn').addEventListener('click', runColdStart);
+    await runColdStart();
+  } catch (e) {
+    $('#recGrid').innerHTML = `<div class="empty-tip">${esc(e.message)}</div>`;
+  }
+})();
+</script>
+{% endblock %}

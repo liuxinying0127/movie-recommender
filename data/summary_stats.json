@@ -1,0 +1,527 @@
+{
+  "source": "MovieLens ml-latest-small (GroupLens Research, University of Minnesota)",
+  "full": {
+    "audit": {
+      "raw_rating_rows": 100836,
+      "raw_movie_rows": 9742,
+      "missing_cells": 0,
+      "duplicate_pairs": 0,
+      "duplicate_movie_ids": 0,
+      "rating_min": 0.5,
+      "rating_max": 5.0,
+      "out_of_range_ratings": 0
+    },
+    "n_users": 610,
+    "n_items": 9724,
+    "n_ratings": 100836,
+    "sparsity": 0.983,
+    "avg_rating": 3.502,
+    "median_rating": 3.5,
+    "rating_std": 1.043,
+    "rating_min": 0.5,
+    "rating_max": 5.0,
+    "ratings_per_user_min": 20,
+    "ratings_per_user_max": 2698,
+    "ratings_per_user_mean": 165.3,
+    "ratings_per_user_median": 70.5,
+    "ratings_per_movie_max": 329,
+    "ratings_per_movie_median": 3.0,
+    "movies_ge20": 1297,
+    "movies_ge20_rating_share": 0.6734,
+    "top10pct_share": 0.6005,
+    "rating_year_min": 1996,
+    "rating_year_max": 2018,
+    "movie_year_min": 1902,
+    "movie_year_max": 2018,
+    "train_size": 80672,
+    "test_size": 20164,
+    "train_ratio": 0.8,
+    "train_users": 610,
+    "train_items": 8977,
+    "test_users": 610,
+    "test_items": 5133,
+    "train_avg_rating": 3.503,
+    "test_avg_rating": 3.494,
+    "train_sparsity": 0.9864,
+    "rating_dist": {
+      "0.5": 1370,
+      "1.0": 2811,
+      "1.5": 1791,
+      "2.0": 7551,
+      "2.5": 5550,
+      "3.0": 20047,
+      "3.5": 13136,
+      "4.0": 26818,
+      "4.5": 8551,
+      "5.0": 13211
+    },
+    "genre_movies": {
+      "Drama": 4349,
+      "Comedy": 3753,
+      "Thriller": 1889,
+      "Action": 1828,
+      "Romance": 1591,
+      "Adventure": 1262,
+      "Crime": 1196,
+      "Sci-Fi": 980,
+      "Horror": 977,
+      "Fantasy": 778,
+      "Children": 664,
+      "Animation": 610,
+      "Mystery": 573,
+      "Documentary": 438,
+      "War": 381,
+      "Musical": 333,
+      "Western": 167,
+      "IMAX": 158,
+      "Film-Noir": 85,
+      "(no genres listed)": 34
+    },
+    "genre_ratings": {
+      "Drama": {
+        "count": 41928,
+        "mean": 3.656
+      },
+      "Comedy": {
+        "count": 39053,
+        "mean": 3.385
+      },
+      "Action": {
+        "count": 30635,
+        "mean": 3.448
+      },
+      "Thriller": {
+        "count": 26452,
+        "mean": 3.494
+      },
+      "Adventure": {
+        "count": 24161,
+        "mean": 3.509
+      },
+      "Romance": {
+        "count": 18124,
+        "mean": 3.507
+      },
+      "Sci-Fi": {
+        "count": 17243,
+        "mean": 3.456
+      },
+      "Crime": {
+        "count": 16681,
+        "mean": 3.658
+      },
+      "Fantasy": {
+        "count": 11834,
+        "mean": 3.491
+      },
+      "Children": {
+        "count": 9208,
+        "mean": 3.413
+      },
+      "Mystery": {
+        "count": 7674,
+        "mean": 3.632
+      },
+      "Horror": {
+        "count": 7291,
+        "mean": 3.258
+      },
+      "Animation": {
+        "count": 6988,
+        "mean": 3.63
+      },
+      "War": {
+        "count": 4859,
+        "mean": 3.808
+      },
+      "IMAX": {
+        "count": 4145,
+        "mean": 3.618
+      },
+      "Musical": {
+        "count": 4138,
+        "mean": 3.564
+      },
+      "Western": {
+        "count": 1930,
+        "mean": 3.584
+      },
+      "Documentary": {
+        "count": 1219,
+        "mean": 3.798
+      },
+      "Film-Noir": {
+        "count": 870,
+        "mean": 3.92
+      },
+      "(no genres listed)": {
+        "count": 47,
+        "mean": 3.489
+      }
+    },
+    "year_counts": {
+      "1996": 6040,
+      "1997": 1916,
+      "1998": 507,
+      "1999": 2439,
+      "2000": 10061,
+      "2001": 3922,
+      "2002": 3478,
+      "2003": 4014,
+      "2004": 3279,
+      "2005": 5813,
+      "2006": 4059,
+      "2007": 7114,
+      "2008": 4351,
+      "2009": 4158,
+      "2010": 2301,
+      "2011": 1690,
+      "2012": 4656,
+      "2013": 1664,
+      "2014": 1439,
+      "2015": 6616,
+      "2016": 6703,
+      "2017": 8198,
+      "2018": 6418
+    },
+    "year_mean": {
+      "1996": 3.536,
+      "1997": 3.728,
+      "1998": 3.436,
+      "1999": 3.772,
+      "2000": 3.393,
+      "2001": 3.512,
+      "2002": 3.607,
+      "2003": 3.499,
+      "2004": 3.506,
+      "2005": 3.432,
+      "2006": 3.488,
+      "2007": 3.309,
+      "2008": 3.657,
+      "2009": 3.392,
+      "2010": 3.463,
+      "2011": 3.784,
+      "2012": 3.641,
+      "2013": 3.877,
+      "2014": 3.511,
+      "2015": 3.514,
+      "2016": 3.686,
+      "2017": 3.349,
+      "2018": 3.389
+    },
+    "user_activity": {
+      "labels": [
+        "20-39",
+        "40-59",
+        "60-99",
+        "100-149",
+        "150-249",
+        "250-499",
+        "500-999",
+        "≥1000"
+      ],
+      "counts": [
+        182,
+        92,
+        88,
+        72,
+        71,
+        61,
+        32,
+        12
+      ]
+    },
+    "genre_rating_top": {
+      "Drama": {
+        "count": 41928,
+        "mean": 3.656
+      },
+      "Comedy": {
+        "count": 39053,
+        "mean": 3.385
+      },
+      "Action": {
+        "count": 30635,
+        "mean": 3.448
+      },
+      "Thriller": {
+        "count": 26452,
+        "mean": 3.494
+      },
+      "Adventure": {
+        "count": 24161,
+        "mean": 3.509
+      },
+      "Romance": {
+        "count": 18124,
+        "mean": 3.507
+      },
+      "Sci-Fi": {
+        "count": 17243,
+        "mean": 3.456
+      },
+      "Crime": {
+        "count": 16681,
+        "mean": 3.658
+      },
+      "Fantasy": {
+        "count": 11834,
+        "mean": 3.491
+      },
+      "Children": {
+        "count": 9208,
+        "mean": 3.413
+      },
+      "Mystery": {
+        "count": 7674,
+        "mean": 3.632
+      },
+      "Horror": {
+        "count": 7291,
+        "mean": 3.258
+      }
+    },
+    "best_params": {
+      "usercf_k": 300,
+      "itemcf_k": 20,
+      "usercf_rank_k": 80,
+      "usercf_rank_shrink": 20.0,
+      "mf_factors": 8,
+      "mf_epochs": 25,
+      "mf_lr": 0.006,
+      "mf_reg": 0.15,
+      "mf_batch": 4096,
+      "min_item_ratings": 20,
+      "active_items": 1043,
+      "mf_train_rmse": 0.7697
+    },
+    "baseline_bias": {
+      "rmse": 0.8725,
+      "mae": 0.673
+    },
+    "train_times": {
+      "usercf": 3.71,
+      "itemcf": 0.38,
+      "mf": 1.12,
+      "ranking_eval": 4.89
+    },
+    "total_seconds": 80.1
+  },
+  "models": [
+    {
+      "key": "global",
+      "name": "全局均值基线",
+      "short": "GlobalMean",
+      "rmse": 1.0447,
+      "mae": 0.8284,
+      "precision": null,
+      "recall": null,
+      "ndcg": null,
+      "coverage": null
+    },
+    {
+      "key": "bias",
+      "name": "偏置基线",
+      "short": "BiasBaseline",
+      "rmse": 0.8725,
+      "mae": 0.673,
+      "precision": null,
+      "recall": null,
+      "ndcg": null,
+      "coverage": null
+    },
+    {
+      "key": "usercf",
+      "name": "基于用户的协同过滤",
+      "short": "UserCF",
+      "rmse": 0.8848,
+      "mae": 0.6756,
+      "precision": 0.1305,
+      "recall": 0.1037,
+      "ndcg": 0.1683,
+      "coverage": 0.0181
+    },
+    {
+      "key": "itemcf",
+      "name": "基于物品的协同过滤",
+      "short": "ItemCF",
+      "rmse": 0.8806,
+      "mae": 0.6784,
+      "precision": 0.0675,
+      "recall": 0.0474,
+      "ndcg": 0.0798,
+      "coverage": 0.043
+    },
+    {
+      "key": "mf",
+      "name": "偏置矩阵分解",
+      "short": "BiasSVD",
+      "rmse": 0.8708,
+      "mae": 0.6688,
+      "precision": 0.0564,
+      "recall": 0.0447,
+      "ndcg": 0.0784,
+      "coverage": 0.0176
+    }
+  ],
+  "sensitivity": {
+    "usercf_k": [
+      {
+        "k": 10,
+        "rmse": 0.967,
+        "mae": 0.7405
+      },
+      {
+        "k": 20,
+        "rmse": 0.9626,
+        "mae": 0.7351
+      },
+      {
+        "k": 40,
+        "rmse": 0.9444,
+        "mae": 0.7213
+      },
+      {
+        "k": 80,
+        "rmse": 0.916,
+        "mae": 0.6984
+      },
+      {
+        "k": 120,
+        "rmse": 0.9025,
+        "mae": 0.6884
+      },
+      {
+        "k": 200,
+        "rmse": 0.8875,
+        "mae": 0.6767
+      },
+      {
+        "k": 300,
+        "rmse": 0.8848,
+        "mae": 0.6756
+      }
+    ],
+    "itemcf_k": [
+      {
+        "k": 5,
+        "rmse": 0.9048,
+        "mae": 0.6946
+      },
+      {
+        "k": 10,
+        "rmse": 0.885,
+        "mae": 0.6816
+      },
+      {
+        "k": 20,
+        "rmse": 0.8806,
+        "mae": 0.6784
+      },
+      {
+        "k": 40,
+        "rmse": 0.8814,
+        "mae": 0.6794
+      },
+      {
+        "k": 60,
+        "rmse": 0.8827,
+        "mae": 0.6805
+      }
+    ],
+    "mf_factors": [
+      {
+        "factors": 8,
+        "fit_seconds": 1.12,
+        "rmse": 0.8708,
+        "mae": 0.6688
+      },
+      {
+        "factors": 16,
+        "fit_seconds": 1.66,
+        "rmse": 0.8752,
+        "mae": 0.6744
+      },
+      {
+        "factors": 32,
+        "fit_seconds": 3.04,
+        "rmse": 0.8775,
+        "mae": 0.674
+      },
+      {
+        "factors": 64,
+        "fit_seconds": 6.35,
+        "rmse": 0.8822,
+        "mae": 0.6791
+      }
+    ],
+    "topn": [
+      {
+        "topn": 5,
+        "precision": 0.0725,
+        "recall": 0.0306,
+        "ndcg": 0.0853,
+        "coverage": 0.0112
+      },
+      {
+        "topn": 10,
+        "precision": 0.0564,
+        "recall": 0.0447,
+        "ndcg": 0.0784,
+        "coverage": 0.0176
+      },
+      {
+        "topn": 20,
+        "precision": 0.0455,
+        "recall": 0.0703,
+        "ndcg": 0.0796,
+        "coverage": 0.0256
+      },
+      {
+        "topn": 30,
+        "precision": 0.0399,
+        "recall": 0.0878,
+        "ndcg": 0.0829,
+        "coverage": 0.0321
+      }
+    ],
+    "itemcf_similarity": [
+      {
+        "label": "余弦相似度",
+        "rmse": 0.9134,
+        "mae": 0.7042
+      },
+      {
+        "label": "修正余弦相似度",
+        "rmse": 0.9076,
+        "mae": 0.7039
+      },
+      {
+        "label": "修正余弦+收缩（本文）",
+        "rmse": 0.8806,
+        "mae": 0.6784
+      }
+    ]
+  },
+  "best_params": {
+    "usercf_k": 300,
+    "itemcf_k": 20,
+    "usercf_rank_k": 80,
+    "usercf_rank_shrink": 20.0,
+    "mf_factors": 8,
+    "mf_epochs": 25,
+    "mf_lr": 0.006,
+    "mf_reg": 0.15,
+    "mf_batch": 4096,
+    "min_item_ratings": 20,
+    "active_items": 1043,
+    "mf_train_rmse": 0.7697
+  },
+  "sample": {
+    "n_users": 610,
+    "n_items": 5121,
+    "n_ratings": 20000,
+    "avg_rating": 3.497,
+    "sparsity": 0.9936
+  }
+}

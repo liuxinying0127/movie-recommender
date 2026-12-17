@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}评分预测{% endblock %}
+{% block page_title %}评分预测{% endblock %}
+{% block page_sub %}输入用户与电影，对比偏置基线、ItemCF 与 BiasSVD 三种模型的评分预测结果{% endblock %}
+
+{% block content %}
+<div class="predict-layout">
+  <section class="card form-card">
+    <div class="card-head">
+      <div><div class="card-title">选择用户与电影</div><div class="card-desc">三个模型将同时给出预测，便于横向对比</div></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="userSelect">用户</label>
+      <select id="userSelect" class="select"></select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="movieInput">电影（支持输入片名检索）</label>
+      <input id="movieInput" class="input" list="movieList" placeholder="例如 The Matrix (1999)" value="The Matrix (1999)" autocomplete="off">
+      <datalist id="movieList"></datalist>
+    </div>
+    <button class="btn block" id="predictBtn">开始预测</button>
+    <button class="btn ghost block" id="demoBtn" style="margin-top:8px">换一组示例</button>
+    <div class="card-desc" style="margin-top:16px;line-height:1.8">
+      <strong style="color:#33405A">模型说明：</strong>BiasSVD 在全局均值、用户偏置与物品偏置之上引入隐向量交互项，是系统线上推荐使用的主模型；ItemCF 根据该用户历史高分电影与目标电影的相似度加权计算；偏置基线不含隐向量，用作对照。
+    </div>
+    <div class="card-desc" style="margin-top:10px;line-height:1.8">
+      <strong style="color:#33405A">小提示：</strong>当目标电影评分数少于 20 条时，ItemCF 的相似物品不足以支撑计算，会自动退回偏置基线结果。
+    </div>
+  </section>
+
+  <section class="card" id="resultCard">
+    <div class="predict-result-empty">
+      <div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>
+        <div>选择用户与电影后点击“开始预测”，这里将显示模型的预测评分与解释。</div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let USERS = [], MOVIES = [], TITLE_MAP = new Map(), gaugeChart = null, currentResult = null;
+
+function label(u) { return `用户 #${u.idx + 1} · 评分 ${u.count} 条 · 均分 ${u.mean.toFixed(2)}`; }
+function key(t) { return String(t || '').trim().toLowerCase(); }
+
+function findMovie(q) {
+  const k = key(q);
+  if (!k) return null;
+  if (TITLE_MAP.has(k)) return TITLE_MAP.get(k);
+  const exact = MOVIES.find(m => cleanTitle(m.title).toLowerCase() === k);
+  if (exact) return exact;
+  const starts = MOVIES.filter(m => key(m.title).startsWith(k));
+  return starts.length ? starts[0] : null;
+}
+
+function renderResult(d) {
+  currentResult = d;
+  const u = d.user, m = d.movie, p = d.predictions, det = d.details;
+  const actualTag = det.actual != null ? `<span class="chip amber">历史真实评分 ${Number(det.actual).toFixed(1)}</span>` : '';
+  $('#resultCard').innerHTML = `
+    <div class="card-head">
+      <div><div class="card-title">预测结果</div><div class="card-desc">主模型：BiasSVD（隐向量维度 8，正则化系数 0.15）</div></div>
+      ${actualTag}
+    </div>
+    <div class="result-top">
+      <div class="result-movie">
+        ${posterHTML(m, 'md', 'tag')}
+        <div style="min-width:0">
+          <div class="rec-title" style="font-size:15.5px;padding-right:0">${esc(cleanTitle(m.title))}</div>
+          <div class="rec-meta" style="margin:4px 0 6px">${m.year || '—'} 年 · ${esc(m.genres_text)}</div>
+          <div class="rec-genres" style="margin-bottom:6px">${genreChips(m.genres, 3, 'blue')}</div>
+          <div class="card-desc">全站均分 ${m.mean.toFixed(2)} · ${m.count} 人评分</div>
+        </div>
+      </div>
+      <div id="gauge" class="gauge"></div>
+    </div>
+    <div class="score-rows">
+      <div class="score-row">
+        <div class="score-name">偏置基线</div>
+        <div class="score-track"><i style="width:${(p.bias - 0.5) / 4.5 * 100}%;background:#A9B4C8"></i></div>
+        <div class="score-val" style="color:#5C6B84">${p.bias.toFixed(2)}</div>
+      </div>
+      <div class="score-row">
+        <div class="score-name">ItemCF 预测</div>
+        <div class="score-track"><i style="width:${(p.itemcf - 0.5) / 4.5 * 100}%;background:linear-gradient(90deg,#1FA97A,#5AD0A8)"></i></div>
+        <div class="score-val" style="color:#12805C">${p.itemcf.toFixed(2)}</div>
+      </div>
+      <div class="score-row">
+        <div class="score-name" style="color:#3454D1">BiasSVD 预测</div>
+        <div class="score-track"><i style="width:${(p.mf - 0.5) / 4.5 * 100}%;background:linear-gradient(90deg,#3454D1,#7C5CFC)"></i></div>
+        <div class="score-val" style="color:#3454D1">${p.mf.toFixed(2)}</div>
+      </div>
+    </div>
+    <div class="explain-box">
+      ${esc(d.comment)}
+      <div class="breakdown">
+        <span class="chip">全局均值 μ = ${det.mu}</span>
+        <span class="chip">用户偏置 b<sub>u</sub> = ${det.bu >= 0 ? '+' : ''}${det.bu}</span>
+        <span class="chip">物品偏置 b<sub>i</sub> = ${det.bi >= 0 ? '+' : ''}${det.bi}</span>
+        <span class="chip blue">隐向量交互 p<sub>u</sub>·q<sub>i</sub> = ${det.interaction >= 0 ? '+' : ''}${det.interaction}</span>
+        <span class="chip teal">${det.icf_mode === 'itemcf' ? `ItemCF 参与加权物品 ${det.icf_neighbors} 个` : 'ItemCF 退回偏置基线'}</span>
+      </div>
+    </div>`;
+
+  if (gaugeChart) gaugeChart.dispose();
+  gaugeChart = makeChart('gauge', {
+    series: [{
+      type: 'gauge', min: 0.5, max: 5, splitNumber: 9, startAngle: 210, endAngle: -30,
+      radius: '98%', center: ['50%', '60%'],
+      axisLine: { lineStyle: { width: 13, color: [[1, '#E9EDF8']] } },
+      progress: { show: true, width: 13, roundCap: true, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#3454D1' }, { offset: 1, color: '#7C5CFC' }]) } },
+      pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+      axisLabel: { show: false }, anchor: { show: false }, title: { show: false },
+      detail: { valueAnimation: true, offsetCenter: [0, '36%'], fontSize: 31, fontWeight: 800, color: '#162033', formatter: v => v.toFixed(2) },
+      data: [{ value: p.mf }]
+    }]
+  });
+  // 在仪表盘下方补充说明文字
+  const g = $('#gauge');
+  if (g && !g.dataset.labeled) {
+    const tip = document.createElement('div');
+    tip.style.cssText = 'position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:11px;color:#6B7890';
+    tip.textContent = 'BiasSVD 预测评分（满分 5 分）';
+    g.style.position = 'relative';
+    g.appendChild(tip);
+    g.dataset.labeled = '1';
+  }
+}
+
+async function predict() {
+  const uid = Number($('#userSelect').value);
+  const movie = findMovie($('#movieInput').value);
+  if (!movie) { alert('未找到该电影，请检查片名是否完整。'); return; }
+  $('#movieInput').value = movie.title;
+  const btn = $('#predictBtn');
+  btn.disabled = true; btn.textContent = '预测中……';
+  try {
+    const d = await api('/api/predict', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: uid + 1, movie_id: movie.id })
+    });
+    renderResult(d);
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '开始预测';
+  }
+}
+
+(async function init() {
+  try {
+    [USERS, MOVIES] = await Promise.all([api('/api/users'), api('/api/movies/all')]);
+    TITLE_MAP = new Map();
+    MOVIES.forEach(m => { TITLE_MAP.set(key(m.title), m); TITLE_MAP.set(key(cleanTitle(m.title)), m); TITLE_MAP.set(key(cleanTitle(m.title) + (m.year ? ` (${m.year})` : '')), m); });
+    $('#userSelect').innerHTML = USERS.map(u => `<option value="${u.idx}">${label(u)}</option>`).join('');
+    $('#userSelect').value = USERS.some(u => u.idx === 413) ? '413' : '0';
+    $('#movieList').innerHTML = MOVIES.map(m => `<option value="${esc(m.title)}"></option>`).join('');
+    const initMovie = MOVIES.find(m => m.id === 2571);
+    if (initMovie) $('#movieInput').value = initMovie.title;
+    await predict();
+    $('#predictBtn').addEventListener('click', predict);
+    $('#demoBtn').addEventListener('click', () => {
+      const samples = [[0, 50], [413, 2571], [5, 858], [99, 2959], [413, 1240], [20, 58559]];
+      const cur = `${$('#userSelect').value}-${(findMovie($('#movieInput').value) || {}).id}`;
+      const pick = samples.find(s => `${s[0]}-${s[1]}` !== cur) || samples[0];
+      $('#userSelect').value = String(pick[0]);
+      const m = MOVIES.find(x => x.id === pick[1]);
+      if (m) $('#movieInput').value = m.title;
+      predict();
+    });
+  } catch (e) {
+    $('#resultCard').innerHTML = `<div class="empty-tip">${esc(e.message)}</div>`;
+  }
+})();
+</script>
+{% endblock %}

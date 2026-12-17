@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}模型评估{% endblock %}
+{% block page_title %}模型评估{% endblock %}
+{% block page_sub %}评分预测精度、Top-10 排序质量、参数敏感性与相似度度量对比{% endblock %}
+
+{% block content %}
+<section class="best-grid" id="bestGrid"></section>
+
+<section class="card">
+  <div class="card-head">
+    <div><div class="card-title">实验设置</div><div class="card-desc">离线实验全部在训练集上拟合，在测试集上评估，随机种子固定为 42</div></div>
+    <span class="chip blue">MovieLens ml-latest-small</span>
+  </div>
+  <div class="grid g4 gap-sm" style="font-size:12.5px">
+    <div class="mini-stat" style="text-align:left;padding:11px 13px"><div class="k">数据划分</div><div style="font-weight:700;margin-top:2px">按用户 8:2 留出法</div><div class="k" style="margin-top:3px">训练 {{ '{:,}'.format(stats.train_size) }} 条 / 测试 {{ '{:,}'.format(stats.test_size) }} 条</div></div>
+    <div class="mini-stat" style="text-align:left;padding:11px 13px"><div class="k">UserCF 参数</div><div style="font-weight:700;margin-top:2px">K={{ stats.best_params.usercf_k }} · 皮尔逊 + 显著性加权</div><div class="k" style="margin-top:3px">排序阶段 K={{ stats.best_params.usercf_rank_k }}，收缩系数 {{ stats.best_params.usercf_rank_shrink|int }}</div></div>
+    <div class="mini-stat" style="text-align:left;padding:11px 13px"><div class="k">ItemCF 参数</div><div style="font-weight:700;margin-top:2px">K={{ stats.best_params.itemcf_k }} · 修正余弦 + 收缩</div><div class="k" style="margin-top:3px">活跃电影 {{ stats.best_params.active_items }} 部（评分不少于 20 条）</div></div>
+    <div class="mini-stat" style="text-align:left;padding:11px 13px"><div class="k">BiasSVD 参数</div><div style="font-weight:700;margin-top:2px">f={{ stats.best_params.mf_factors }} · lr={{ stats.best_params.mf_lr }} · λ={{ stats.best_params.mf_reg }}</div><div class="k" style="margin-top:3px">训练 {{ stats.best_params.mf_epochs }} 轮，批量大小 {{ stats.best_params.mf_batch }}</div></div>
+  </div>
+</section>
+
+<section class="grid g2">
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">评分预测误差对比</div><div class="card-desc">RMSE 与 MAE 越低越好，纵轴为评分分值</div></div></div>
+    <div id="chartReg" class="chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">Top-10 排序质量对比</div><div class="card-desc">相关物品定义为测试集中评分不低于 4.0 分的电影</div></div></div>
+    <div id="chartRank" class="chart"></div>
+  </div>
+</section>
+
+<section class="grid g3">
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">推荐覆盖率</div><div class="card-desc">推荐列表中不同电影占全部电影的比例</div></div></div>
+    <div id="chartCoverage" class="chart chart-sm"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">推荐列表长度的影响</div><div class="card-desc">以 BiasSVD 为例，N 增大时查全率上升、查准率下降</div></div></div>
+    <div id="chartTopN" class="chart chart-sm"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><div class="card-title">ItemCF 相似度度量对比</div><div class="card-desc">在 K={{ stats.best_params.itemcf_k }} 下对比三种相似度计算方式</div></div></div>
+    <table class="tbl">
+      <thead><tr><th>相似度度量</th><th class="num">RMSE</th><th class="num">MAE</th></tr></thead>
+      <tbody>
+        {% for s in stats.sensitivity.itemcf_similarity %}
+        <tr>
+          <td>{{ s.label }}</td>
+          <td class="num {{ 'best' if loop.last }}">{{ '%.4f'|format(s.rmse) }}</td>
+          <td class="num {{ 'best' if loop.last }}">{{ '%.4f'|format(s.mae) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="card-desc" style="margin-top:10px;line-height:1.7">去均值削弱了物品普遍偏高或偏低的评分偏差；分母收缩项降低了评分人数较少的物品相似度虚高的风险，两者结合使 RMSE 下降约 0.033。</div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div><div class="card-title">参数敏感性分析</div><div class="card-desc">分别改变邻居数 K、相似物品数 K 与隐向量维度 f，观察测试集误差变化</div></div>
+    <span class="chip violet">测试集 RMSE / MAE</span>
+  </div>
+  <div class="grid g3">
+    <div><div class="card-desc" style="margin-bottom:4px;font-weight:600;color:#33405A">UserCF 邻居数 K</div><div id="chartSensU" class="chart chart-sm"></div></div>
+    <div><div class="card-desc" style="margin-bottom:4px;font-weight:600;color:#33405A">ItemCF 相似物品数 K</div><div id="chartSensI" class="chart chart-sm"></div></div>
+    <div><div class="card-desc" style="margin-bottom:4px;font-weight:600;color:#33405A">BiasSVD 隐向量维度 f</div><div id="chartSensM" class="chart chart-sm"></div></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><div><div class="card-title">结果分析</div><div class="card-desc">结合实验数据对三类算法的表现进行归纳</div></div></div>
+  <div class="grid g2" style="font-size:13px;line-height:1.85;color:#33405A">
+    <div>
+      <p style="margin:0 0 8px"><span class="chip blue">评分预测</span>　全局均值基线的 RMSE 为 1.0447，引入用户与物品偏置后降至 0.8725，说明评分差异主要由“谁在评”和“评什么”决定；BiasSVD 取得最低的 RMSE（0.8708）与 MAE（0.6688），但相对偏置基线提升有限，表明在如此稀疏的数据上隐向量交互项只能捕捉少量额外信号。</p>
+      <p style="margin:0 0 8px"><span class="chip teal">协同过滤</span>　ItemCF 的修正余弦相似度结合收缩项后 RMSE 为 0.8806，明显优于普通余弦（0.9134）；K 取 20 时误差最低，继续增大 K 会引入弱相关物品。UserCF 的评分预测随邻居数 K 增加而改善，K=300 时 RMSE 降至 0.8848。</p>
+    </div>
+    <div>
+      <p style="margin:0 0 8px"><span class="chip violet">Top-10 排序</span>　排序任务与评分预测并不一致：UserCF 在分母加入收缩系数后 Precision@10 达到 13.05%、NDCG@10 达到 0.1683，大幅领先 ItemCF 与 BiasSVD，但覆盖率仅 1.81%；ItemCF 的覆盖率最高（4.30%），推荐结果更分散。</p>
+      <p style="margin:0 0 8px"><span class="chip amber">工程选型</span>　线上个性化推荐采用 BiasSVD 作为主排序模型，并展示 ItemCF 预测分作为交叉印证；相似电影页使用 ItemCF 相似度矩阵；对于评分数不足的冷门电影与新用户，分别以类型相似度和物品相似度聚合作为兜底策略。</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STATS = {{ stats|tojson }};
+const axisBase = axisStyle();
+const gridBase = { left: 46, right: 18, top: 26, bottom: 30, containLabel: true };
+const models = STATS.models;
+
+// 最优指标卡片
+(function () {
+  const mf = models.find(m => m.key === 'mf'), ucf = models.find(m => m.key === 'usercf'),
+        icf = models.find(m => m.key === 'itemcf'), gm = models.find(m => m.key === 'global');
+  const cards = [
+    { label: '最优 RMSE（越低越好）', value: mf.rmse.toFixed(4), model: 'BiasSVD', color: '#3454D1', note: `较全局均值下降 ${((1 - mf.rmse / gm.rmse) * 100).toFixed(1)}%` },
+    { label: '最优 MAE（越低越好）', value: mf.mae.toFixed(4), model: 'BiasSVD', color: '#7C5CFC', note: `较全局均值下降 ${((1 - mf.mae / gm.mae) * 100).toFixed(1)}%` },
+    { label: '最高 Precision@10', value: (ucf.precision * 100).toFixed(2) + '%', model: 'UserCF', color: '#1FA97A', note: `NDCG@10 = ${ucf.ndcg.toFixed(4)}` },
+    { label: '最广推荐覆盖率', value: (icf.coverage * 100).toFixed(2) + '%', model: 'ItemCF', color: '#E89A1C', note: '推荐结果最分散' }
+  ];
+  $('#bestGrid').innerHTML = cards.map(c => `
+    <div class="best-card fade-in">
+      <div class="best-label">${c.label}</div>
+      <div class="best-value" style="color:${c.color}">${c.value}</div>
+      <div class="best-model" style="color:${c.color}">${c.model}</div>
+      <div class="best-label" style="margin-top:3px">${c.note}</div>
+    </div>`).join('');
+})();
+
+// 1. RMSE / MAE
+makeChart('chartReg', {
+  grid: gridBase,
+  legend: { top: 0, right: 6, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11, color: '#6B7890' } },
+  tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' } }, chartTheme().tooltip),
+  xAxis: Object.assign({ type: 'category', data: models.map(m => m.short) }, axisBase, { splitLine: { show: false } }),
+  yAxis: Object.assign({ type: 'value', max: 1.2 }, axisBase),
+  series: [
+    { name: 'RMSE', type: 'bar', barWidth: '26%', data: models.map(m => m.rmse), itemStyle: { color: '#3454D1', borderRadius: [5, 5, 0, 0] }, label: { show: true, position: 'top', fontSize: 9.5, color: '#5B6880', formatter: p => p.value.toFixed(3) } },
+    { name: 'MAE', type: 'bar', barWidth: '26%', data: models.map(m => m.mae), itemStyle: { color: '#F2745B', borderRadius: [5, 5, 0, 0] }, label: { show: true, position: 'top', fontSize: 9.5, color: '#5B6880', formatter: p => p.value.toFixed(3) } }
+  ]
+});
+
+// 2. 排序指标
+(function () {
+  const rk = models.filter(m => m.precision != null);
+  makeChart('chartRank', {
+    grid: gridBase,
+    legend: { top: 0, right: 6, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11, color: '#6B7890' } },
+    tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => (v * 100).toFixed(2) + '%' }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: rk.map(m => m.short) }, axisBase, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: 'value', axisLabel: { color: '#6B7890', fontSize: 11, formatter: v => (v * 100).toFixed(0) + '%' } }, axisBase),
+    series: [
+      { name: 'Precision@10', type: 'bar', barWidth: '18%', data: rk.map(m => m.precision), itemStyle: { color: '#3454D1', borderRadius: [4, 4, 0, 0] } },
+      { name: 'Recall@10', type: 'bar', barWidth: '18%', data: rk.map(m => m.recall), itemStyle: { color: '#F2A93B', borderRadius: [4, 4, 0, 0] } },
+      { name: 'NDCG@10', type: 'bar', barWidth: '18%', data: rk.map(m => m.ndcg), itemStyle: { color: '#1FA97A', borderRadius: [4, 4, 0, 0] } }
+    ]
+  });
+
+  // 3. 覆盖率
+  makeChart('chartCoverage', {
+    grid: { left: 30, right: 30, top: 20, bottom: 24, containLabel: true },
+    tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => (v * 100).toFixed(2) + '%' }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: rk.map(m => m.short) }, axisBase, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: 'value', axisLabel: { color: '#6B7890', fontSize: 11, formatter: v => (v * 100).toFixed(0) + '%' } }, axisBase),
+    series: [{
+      type: 'bar', barWidth: '42%', data: rk.map((m, i) => ({ value: m.coverage, itemStyle: { color: ['#3454D1', '#F2745B', '#7C5CFC'][i], borderRadius: [6, 6, 0, 0] } })),
+      label: { show: true, position: 'top', fontSize: 11, fontWeight: 700, formatter: p => (p.value * 100).toFixed(2) + '%' }
+    }]
+  });
+
+  // 4. TopN
+  const tn = STATS.sensitivity.topn;
+  makeChart('chartTopN', {
+    grid: { left: 36, right: 16, top: 30, bottom: 24, containLabel: true },
+    legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 7, textStyle: { fontSize: 10.5, color: '#6B7890' } },
+    tooltip: Object.assign({ trigger: 'axis' }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: tn.map(d => 'N=' + d.topn) }, axisBase, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: 'value', axisLabel: { color: '#6B7890', fontSize: 11, formatter: v => (v * 100).toFixed(0) + '%' } }, axisBase),
+    series: [
+      { name: 'Precision', type: 'line', smooth: true, symbolSize: 5, data: tn.map(d => d.precision), lineStyle: { color: '#3454D1', width: 2 }, itemStyle: { color: '#3454D1' } },
+      { name: 'NDCG', type: 'line', smooth: true, symbolSize: 5, data: tn.map(d => d.ndcg), lineStyle: { color: '#1FA97A', width: 2 }, itemStyle: { color: '#1FA97A' } },
+      { name: 'Recall', type: 'line', smooth: true, symbolSize: 5, data: tn.map(d => d.recall), lineStyle: { color: '#F2745B', width: 2 }, itemStyle: { color: '#F2745B' } }
+    ]
+  });
+})();
+
+// 5. 敏感性
+function sensChart(id, xs, data, xName) {
+  makeChart(id, {
+    grid: { left: 40, right: 14, top: 30, bottom: 26, containLabel: true },
+    legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 7, textStyle: { fontSize: 10.5, color: '#6B7890' } },
+    tooltip: Object.assign({ trigger: 'axis' }, chartTheme().tooltip),
+    xAxis: Object.assign({ type: 'category', data: xs, name: xName, nameTextStyle: { color: '#8A96AB', fontSize: 10 }, boundaryGap: xs.length < 5 }, axisBase, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: 'value', min: v => Math.floor((v.min - 0.02) * 20) / 20 }, axisBase),
+    series: [
+      { name: 'RMSE', type: 'line', smooth: true, symbolSize: 5, data: data.map(d => d.rmse), lineStyle: { color: '#3454D1', width: 2 }, itemStyle: { color: '#3454D1' } },
+      { name: 'MAE', type: 'line', smooth: true, symbolSize: 5, data: data.map(d => d.mae), lineStyle: { color: '#F2745B', width: 2 }, itemStyle: { color: '#F2745B' } }
+    ]
+  });
+}
+sensChart('chartSensU', STATS.sensitivity.usercf_k.map(d => d.k), STATS.sensitivity.usercf_k, 'K');
+sensChart('chartSensI', STATS.sensitivity.itemcf_k.map(d => d.k), STATS.sensitivity.itemcf_k, 'K');
+sensChart('chartSensM', STATS.sensitivity.mf_factors.map(d => d.factors), STATS.sensitivity.mf_factors, 'f');
+</script>
+{% endblock %}

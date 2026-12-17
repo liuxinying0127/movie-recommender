@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}相似电影{% endblock %}
+{% block page_title %}相似电影{% endblock %}
+{% block page_sub %}基于 ItemCF 物品相似度矩阵，为任意一部电影找到口味最接近的 12 部作品{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <div class="card-title">搜索一部电影</div>
+      <div class="card-desc">输入完整片名（含年份）或从热门电影中快速选择，例如 The Matrix (1999)</div>
+    </div>
+    <span class="chip teal">修正余弦相似度 + 收缩</span>
+  </div>
+  <form class="search-row" id="searchForm" autocomplete="off">
+    <input class="input" id="movieInput" list="movieList" placeholder="输入电影名称，例如 The Matrix (1999)" value="The Matrix (1999)">
+    <datalist id="movieList"></datalist>
+    <button class="btn" type="submit">查找相似电影</button>
+  </form>
+  <div class="quick-chips" id="quickChips">
+    {% for m in hot_movies[:9] %}
+    <span class="chip quick-chip" data-id="{{ m.id }}">{{ m.title }}</span>
+    {% endfor %}
+  </div>
+</section>
+
+<div id="simContent">{{ '' }}</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let MOVIES = [];
+let TITLE_MAP = new Map();
+
+function movieLabel(t) { return String(t || '').trim().toLowerCase(); }
+
+async function loadMovie(mid) {
+  const box = $('#simContent');
+  box.innerHTML = `<div class="card">${loadingHTML('正在计算相似电影……')}</div>`;
+  try {
+    const data = await api(`/api/similar/${mid}`);
+    const m = data.movie;
+    const pct = Math.round(m.mean / 5 * 100);
+    const modeNote = data.mode === 'itemcf'
+      ? `该电影在训练集中评分数不少于 20 条，属于活跃物品，相似度由 ItemCF 共现矩阵直接给出（已按物品均值中心化并加入收缩项，抑制小样本偏差）。`
+      : `该电影评分数较少，未进入 ItemCF 活跃物品集合，系统自动退化为类型相似度（Jaccard 系数与热度加权）兜底，避免冷门电影无法推荐。`;
+    box.innerHTML = `
+      <section class="card sim-hero fade-in">
+        ${posterHTML(m, 'xl', 'tag')}
+        <div class="sim-hero-info">
+          <h3>${esc(cleanTitle(m.title))}</h3>
+          <div class="sim-hero-meta">${m.year || '—'} 年 · ${esc(m.genres_text)} · ${m.count} 人评分</div>
+          <div class="rec-genres" style="margin-bottom:0">${genreChips(m.genres, 6, 'blue')}</div>
+          <div class="sim-hero-desc">${modeNote}</div>
+        </div>
+        <div class="ring-score" style="--p:${pct}"><div><div><div class="v">${m.mean.toFixed(2)}</div><div class="k">平均评分</div></div></div></div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-head">
+          <div><div class="card-title">与《${esc(cleanTitle(m.title))}》最相似的电影</div>
+          <div class="card-desc">${data.mode === 'itemcf' ? '按 ItemCF 相似度降序排列' : '按类型相似度降序排列'}，共 ${data.items.length} 部</div></div>
+          <span class="chip ${data.mode === 'itemcf' ? 'teal' : 'amber'}">${data.mode === 'itemcf' ? 'ItemCF 相似度' : '类型相似度兜底'}</span>
+        </div>
+        ${data.items.length ? `<div class="sim-grid">${data.items.map((r, i) => `
+          <article class="sim-card fade-in" style="animation-delay:${i * 25}ms">
+            <div class="rank-no ${i < 3 ? 'top' : ''}">${i + 1}</div>
+            ${posterHTML(r, 'sm', '')}
+            <div class="sim-body">
+              <div class="sim-title" title="${esc(r.title)}">${esc(cleanTitle(r.title))}</div>
+              <div class="sim-meta">${r.year || '—'} 年 · ${esc(r.genres.slice(0, 3).join(' / '))}</div>
+              <div class="sim-bar-row">
+                <div class="sim-bar"><i style="width:${Math.min(100, r.score * 100)}%"></i></div>
+                <span class="sim-pct">${(r.score * 100).toFixed(0)}%</span>
+              </div>
+              <div class="sim-meta" style="margin:6px 0 0">均分 ${r.mean.toFixed(2)} · ${r.count} 人评分</div>
+            </div>
+          </article>`).join('')}</div>` : '<div class="empty-tip">暂无相似电影数据。</div>'}
+      </section>`;
+  } catch (e) {
+    box.innerHTML = `<div class="card"><div class="empty-tip">${esc(e.message)}</div></div>`;
+  }
+}
+
+function findMovie(query) {
+  const q = movieLabel(query);
+  if (!q) return null;
+  if (TITLE_MAP.has(q)) return TITLE_MAP.get(q);
+  const exact = MOVIES.find(m => cleanTitle(m.title).toLowerCase() === q);
+  if (exact) return exact;
+  const starts = MOVIES.filter(m => movieLabel(m.title).startsWith(q));
+  return starts.length ? starts[0] : null;
+}
+
+(async function init() {
+  try {
+    const box = $('#simContent');
+    box.innerHTML = `<div class="card">${loadingHTML('正在加载电影数据……')}</div>`;
+    MOVIES = await api('/api/movies/all');
+    TITLE_MAP = new Map();
+    MOVIES.forEach(m => { TITLE_MAP.set(movieLabel(m.title), m); TITLE_MAP.set(movieLabel(cleanTitle(m.title)), m); TITLE_MAP.set(movieLabel(cleanTitle(m.title) + (m.year ? ` (${m.year})` : '')), m); });
+    const dl = $('#movieList');
+    dl.innerHTML = MOVIES.map(m => `<option value="${esc(m.title)}"></option>`).join('');
+    $$('#quickChips .quick-chip').forEach(c => { c.textContent = cleanTitle(c.textContent); });
+
+    const fromUrl = Number(new URLSearchParams(location.search).get('movie_id'));
+    const initial = fromUrl && MOVIES.some(m => m.id === fromUrl) ? fromUrl : 2571;
+    const initMovie = MOVIES.find(m => m.id === initial);
+    if (initMovie) $('#movieInput').value = initMovie.title;
+    await loadMovie(initial);
+
+    $('#searchForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const m = findMovie($('#movieInput').value);
+      if (!m) { box.innerHTML = `<div class="card"><div class="empty-tip">未找到电影“${esc($('#movieInput').value)}”，请检查片名是否完整（需包含年份）。</div></div>`; return; }
+      $('#movieInput').value = m.title;
+      loadMovie(m.id);
+    });
+    $$('#quickChips .quick-chip').forEach(chip => chip.addEventListener('click', () => {
+      const m = MOVIES.find(x => x.id === Number(chip.dataset.id));
+      if (m) { $('#movieInput').value = m.title; loadMovie(m.id); }
+    }));
+  } catch (e) {
+    $('#simContent').innerHTML = `<div class="card"><div class="empty-tip">${esc(e.message)}</div></div>`;
+  }
+})();
+</script>
+{% endblock %}
